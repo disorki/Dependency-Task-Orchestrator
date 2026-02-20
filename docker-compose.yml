@@ -1,0 +1,87 @@
+services:
+  db:
+    image: postgres:15-alpine
+    environment:
+      POSTGRES_USER: user
+      POSTGRES_PASSWORD: password
+      POSTGRES_DB: workflow
+    ports:
+      - "5433:5432"
+    volumes:
+      - ./db/init.sql:/docker-entrypoint-initdb.d/init.sql
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: [ "CMD-SHELL", "pg_isready -U user -d workflow" ]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  rabbitmq:
+    image: rabbitmq:3-management-alpine
+    environment:
+      RABBITMQ_DEFAULT_USER: user
+      RABBITMQ_DEFAULT_PASS: password
+    ports:
+      - "5672:5672"
+      - "15672:15672"
+    healthcheck:
+      test: [ "CMD", "rabbitmq-diagnostics", "-q", "ping" ]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile.go
+    command: [ "./api" ]
+    environment:
+      DB_URL: "postgres://user:password@db:5432/workflow"
+      RMQ_URL: "amqp://user:password@rabbitmq:5672/"
+    ports:
+      - "8100:8080"
+    depends_on:
+      db:
+        condition: service_healthy
+
+  orchestrator:
+    build:
+      context: .
+      dockerfile: Dockerfile.go
+    command: [ "./orchestrator" ]
+    environment:
+      DB_URL: "postgres://user:password@db:5432/workflow"
+      RMQ_URL: "amqp://user:password@rabbitmq:5672/"
+    depends_on:
+      db:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+
+  worker:
+    build:
+      context: .
+      dockerfile: Dockerfile.go
+    command: [ "./worker" ]
+    environment:
+      DB_URL: "postgres://user:password@db:5432/workflow"
+      RMQ_URL: "amqp://user:password@rabbitmq:5672/"
+    deploy:
+      replicas: 2
+    depends_on:
+      db:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    ports:
+      - "3200:80"
+    depends_on:
+      - api
+
+volumes:
+  pgdata:
