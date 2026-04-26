@@ -1,6 +1,8 @@
 import { defineStore } from 'pinia'
 import axios from 'axios'
 
+const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:8100'
+
 export interface Task {
   id: number;
   name: string;
@@ -23,8 +25,8 @@ export const useTaskStore = defineStore('tasks', {
     async fetchGraphData() {
       try {
         const [tasksResp, depsResp] = await Promise.all([
-          axios.get('http://localhost:8100/api/tasks'),
-          axios.get('http://localhost:8100/api/dependencies')
+          axios.get(`${API_URL}/api/tasks`),
+          axios.get(`${API_URL}/api/dependencies`)
         ])
         if (tasksResp.data) {
           this.tasks = tasksResp.data;
@@ -97,7 +99,7 @@ export const useTaskStore = defineStore('tasks', {
     },
     async resetTasks() {
       try {
-        await axios.post('http://localhost:8100/api/workflows/reset')
+        await axios.post(`${API_URL}/api/workflows/reset`)
         await this.fetchGraphData()
       } catch (error) {
         console.error("Failed to reset tasks", error)
@@ -105,7 +107,7 @@ export const useTaskStore = defineStore('tasks', {
     },
     async seedNewWorkflow() {
       try {
-        await axios.post('http://localhost:8100/api/workflows/seed')
+        await axios.post(`${API_URL}/api/workflows/seed`)
         await this.fetchGraphData()
       } catch (error) {
         console.error("Failed to seed new workflow", error)
@@ -113,7 +115,7 @@ export const useTaskStore = defineStore('tasks', {
     },
     async failTask(id: string) {
       try {
-        await axios.post(`http://localhost:8100/api/tasks/${id}/fail`)
+        await axios.post(`${API_URL}/api/tasks/${id}/fail`)
         await this.fetchGraphData()
       } catch (error) {
         console.error("Failed to mark task as failed", error)
@@ -121,7 +123,7 @@ export const useTaskStore = defineStore('tasks', {
     },
     async completeTask(id: string) {
       try {
-        await axios.post(`http://localhost:8100/api/tasks/${id}/complete`)
+        await axios.post(`${API_URL}/api/tasks/${id}/complete`)
         await this.fetchGraphData()
       } catch (error) {
         console.error("Failed to mark task as completed", error)
@@ -129,7 +131,7 @@ export const useTaskStore = defineStore('tasks', {
     },
     async resetSingleTask(id: string) {
       try {
-        await axios.post(`http://localhost:8100/api/tasks/${id}/reset`)
+        await axios.post(`${API_URL}/api/tasks/${id}/reset`)
         await this.fetchGraphData()
       } catch (error) {
         console.error("Failed to reset task", error)
@@ -137,7 +139,7 @@ export const useTaskStore = defineStore('tasks', {
     },
     async deleteTask(id: string) {
       try {
-        await axios.delete(`http://localhost:8100/api/tasks/${id}`)
+        await axios.delete(`${API_URL}/api/tasks/${id}`)
         await this.fetchGraphData()
       } catch (error) {
         console.error("Failed to delete task", error)
@@ -145,7 +147,7 @@ export const useTaskStore = defineStore('tasks', {
     },
     async createTask(name: string) {
       try {
-        await axios.post('http://localhost:8100/api/tasks', { name })
+        await axios.post(`${API_URL}/api/tasks`, { name })
         await this.fetchGraphData()
       } catch (error) {
         console.error("Failed to create task", error)
@@ -153,7 +155,7 @@ export const useTaskStore = defineStore('tasks', {
     },
     async updateTaskName(id: string, name: string) {
       try {
-        await axios.put(`http://localhost:8100/api/tasks/${id}`, { name })
+        await axios.put(`${API_URL}/api/tasks/${id}`, { name })
         await this.fetchGraphData()
       } catch (error) {
         console.error("Failed to update task", error)
@@ -161,7 +163,7 @@ export const useTaskStore = defineStore('tasks', {
     },
     async createDependency(parentId: string, childId: string) {
       try {
-        await axios.post('http://localhost:8100/api/dependencies', {
+        await axios.post(`${API_URL}/api/dependencies`, {
           parent_task_id: parseInt(parentId),
           child_task_id: parseInt(childId)
         })
@@ -172,7 +174,7 @@ export const useTaskStore = defineStore('tasks', {
     },
     async deleteDependency(parentId: string, childId: string) {
       try {
-        await axios.delete(`http://localhost:8100/api/dependencies/${parentId}/${childId}`)
+        await axios.delete(`${API_URL}/api/dependencies/${parentId}/${childId}`)
         await this.fetchGraphData()
       } catch (error) {
         console.error("Failed to delete dependency", error)
