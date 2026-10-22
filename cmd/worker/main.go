@@ -57,17 +57,28 @@ func main() {
 			}
 
 			ctx := context.Background()
-			_ = database.UpdateTaskStatus(ctx, db, payload.TaskID, "running")
+			if err := database.UpdateTaskStatus(ctx, db, payload.TaskID, "running"); err != nil {
+				log.Printf("Task %d: failed to mark as running: %v", payload.TaskID, err)
+			}
 
 			log.Printf("Processing Task %d...", payload.TaskID)
 			time.Sleep(time.Duration(2+rand.Intn(3)) * time.Second)
 
+			var resultErr error
 			if rand.Float32() < 0.10 {
 				log.Printf("Task %d FAILED.", payload.TaskID)
-				_ = database.UpdateTaskAndDescendantsStatus(ctx, db, payload.TaskID, "failed")
+				resultErr = database.UpdateTaskAndDescendantsStatus(ctx, db, payload.TaskID, "failed")
 			} else {
 				log.Printf("Task %d COMPLETED.", payload.TaskID)
-				_ = database.UpdateTaskStatus(ctx, db, payload.TaskID, "completed")
+				resultErr = database.UpdateTaskStatus(ctx, db, payload.TaskID, "completed")
+			}
+
+			// the result must reach the database, otherwise the task would hang in "running":
+			// requeue the message so another attempt can record it
+			if resultErr != nil {
+				log.Printf("Task %d: failed to save result, requeueing: %v", payload.TaskID, resultErr)
+				d.Nack(false, true)
+				continue
 			}
 
 			d.Ack(false)
