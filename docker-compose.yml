@@ -33,7 +33,7 @@ services:
   api:
     build:
       context: .
-      dockerfile: Dockerfile.go
+      dockerfile: Dockerfile
     command: [ "./api" ]
     environment:
       DB_URL: "postgres://user:password@db:5432/workflow"
@@ -47,7 +47,7 @@ services:
   orchestrator:
     build:
       context: .
-      dockerfile: Dockerfile.go
+      dockerfile: Dockerfile
     command: [ "./orchestrator" ]
     environment:
       DB_URL: "postgres://user:password@db:5432/workflow"
@@ -61,7 +61,7 @@ services:
   worker:
     build:
       context: .
-      dockerfile: Dockerfile.go
+      dockerfile: Dockerfile
     command: [ "./worker" ]
     environment:
       DB_URL: "postgres://user:password@db:5432/workflow"
