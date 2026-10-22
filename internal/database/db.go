@@ -4,6 +4,8 @@ import (
 	"context"
 	"time"
 
+	"workflow-engine/internal/dag"
+
 	_ "github.com/jackc/pgx/v5/stdlib"
 	"github.com/jmoiron/sqlx"
 )
@@ -37,7 +39,11 @@ func Connect(dsn string) (*sqlx.DB, error) {
 	return nil, err
 }
 
-func FetchPendingTasksReadyToRun(ctx context.Context, db *sqlx.DB, limit int) ([]Task, error) {
+// FetchPendingTasksReadyToRun locks up to limit pending tasks whose parents are all completed.
+// It must run inside the caller's transaction: the row locks taken by FOR UPDATE SKIP LOCKED
+// live until that transaction ends, which is what keeps concurrent orchestrators from
+// picking the same task.
+func FetchPendingTasksReadyToRun(ctx context.Context, tx sqlx.QueryerContext, limit int) ([]Task, error) {
 	query := `
 		SELECT t.* FROM tasks t
 		WHERE t.status = 'pending'
@@ -50,7 +56,7 @@ func FetchPendingTasksReadyToRun(ctx context.Context, db *sqlx.DB, limit int) ([
 		LIMIT $1
 	`
 	var tasks []Task
-	err := db.SelectContext(ctx, &tasks, query, limit)
+	err := sqlx.SelectContext(ctx, tx, &tasks, query, limit)
 	return tasks, err
 }
 
@@ -127,7 +133,33 @@ func CreateEmptyTask(ctx context.Context, db *sqlx.DB, name string) (Task, error
 	return task, err
 }
 
+// CreateNewDependency adds an edge only if it keeps the graph acyclic.
+// The table lock serializes concurrent inserts so two requests cannot close a cycle together.
 func CreateNewDependency(ctx context.Context, db *sqlx.DB, parentID, childID int) error {
-	_, err := db.ExecContext(ctx, "INSERT INTO dependencies (parent_task_id, child_task_id) VALUES ($1, $2) ON CONFLICT DO NOTHING", parentID, childID)
-	return err
+	tx, err := db.BeginTxx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+
+	if _, err := tx.ExecContext(ctx, "LOCK TABLE dependencies IN SHARE ROW EXCLUSIVE MODE"); err != nil {
+		return err
+	}
+
+	var deps []Dependency
+	if err := tx.SelectContext(ctx, &deps, "SELECT parent_task_id, child_task_id FROM dependencies"); err != nil {
+		return err
+	}
+	edges := make([]dag.Edge, len(deps))
+	for i, d := range deps {
+		edges[i] = dag.Edge{Parent: d.ParentTaskID, Child: d.ChildTaskID}
+	}
+	if err := dag.ValidateNewEdge(edges, dag.Edge{Parent: parentID, Child: childID}); err != nil {
+		return err
+	}
+
+	if _, err := tx.ExecContext(ctx, "INSERT INTO dependencies (parent_task_id, child_task_id) VALUES ($1, $2) ON CONFLICT DO NOTHING", parentID, childID); err != nil {
+		return err
+	}
+	return tx.Commit()
 }

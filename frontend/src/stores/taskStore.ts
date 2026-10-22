@@ -170,6 +170,10 @@ export const useTaskStore = defineStore('tasks', {
         await this.fetchGraphData()
       } catch (error) {
         console.error("Failed to create dependency", error)
+        if (axios.isAxiosError(error) && error.response?.status === 409) {
+          alert(`Dependency rejected: ${error.response.data?.error}`)
+        }
+        await this.fetchGraphData()
       }
     },
     async deleteDependency(parentId: string, childId: string) {

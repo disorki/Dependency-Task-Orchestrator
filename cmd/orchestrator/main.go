@@ -56,7 +56,7 @@ func processPendingTasks(db *sqlx.DB, rmq *queue.RabbitMQ) {
 	}
 	defer tx.Rollback()
 
-	tasks, err := database.FetchPendingTasksReadyToRun(ctx, db, 10)
+	tasks, err := database.FetchPendingTasksReadyToRun(ctx, tx, 10)
 	if err != nil {
 		log.Printf("Failed to fetch pending tasks: %v", err)
 		return

@@ -2,12 +2,14 @@ package main
 
 import (
 	"context"
+	"errors"
 	"log"
 	"net/http"
 	"os"
 	"strconv"
 	"time"
 
+	"workflow-engine/internal/dag"
 	"workflow-engine/internal/database"
 
 	"github.com/gin-contrib/cors"
@@ -175,6 +177,10 @@ func main() {
 
 		ctx := context.Background()
 		err := database.CreateNewDependency(ctx, db, req.ParentTaskID, req.ChildTaskID)
+		if errors.Is(err, dag.ErrCycle) || errors.Is(err, dag.ErrSelfLoop) {
+			c.JSON(http.StatusConflict, gin.H{"error": err.Error()})
+			return
+		}
 		if err != nil {
 			c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
 			return
